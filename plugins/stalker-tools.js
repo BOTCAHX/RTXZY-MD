@@ -86,6 +86,213 @@ let handler = async (m, {
       throw eror;
     }
   }
+  if (command == 'mlstalk3') {
+    if (!text) throw `Contoh: ${usedPrefix + command} 1242830115|13999`;
+    m.reply(wait);
+    let [id, server] = text.split('|').map(v => (v || '').trim());
+    if (!id || !server) throw `Format salah. Contoh: ${usedPrefix + command} 1242830115|13999`;
+    try {
+      let res = await fetch(`https://api.botcahx.eu.org/api/stalk/ml-v3?id=${encodeURIComponent(id)}&server=${encodeURIComponent(server)}&apikey=${btc}`).then(r => r.json());
+      if (!res.status || !res.result) throw (res.message || 'Akun tidak ditemukan, periksa ID dan server');
+      let { profile, stats } = res.result;
+
+      const waktu = (detik) => (detik ? new Date(detik * 1000).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : '');
+      const tanggal = (iso) => (iso ? new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : '');
+      const baris = (label, value) => {
+        if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) return '';
+        return `• ${label}: ${value}\n`;
+      };
+      const judul = (t) => `\n*${t}*\n`;
+      const durasi = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const kubu = (n) => ({ red: 'Merah', blue: 'Biru' }[n] || n);
+      const rinci = (obj) => Object.values(obj).filter(v => v !== null && v !== undefined && typeof v !== 'object').join(' | ') || '-';
+
+      let caption = `*M O B I L E  L E G E N D S  (V3)*\n`;
+      caption += baris('Nama', profile.name);
+      caption += baris('ID', profile.roleId);
+      caption += baris('Server', profile.zoneId);
+
+      caption += judul('PROFIL');
+      caption += baris('Level', `${profile.level}${profile.levelLegacy ? ` (legacy ${profile.levelLegacy})` : ''}`);
+      if (profile.rank) caption += baris('Rank', `${profile.rank.fullName} - ${profile.rank.stars} bintang`);
+      if (profile.highestRank) caption += baris('Rank Tertinggi', `${profile.highestRank.fullName} - ${profile.highestRank.stars} bintang`);
+      caption += baris('Rank Point', profile.rankPoints === null || profile.rankPoints === undefined ? '' : `${profile.rankPoints} (tertinggi ${profile.highestRankPoints || 0})`);
+      caption += baris('PVP Rank', profile.pvpRank);
+      caption += baris('Total Match', profile.totalMatches);
+      caption += baris('Battle Likes', profile.battleLikes);
+      caption += baris('Followers', profile.followers);
+      caption += baris('Following', profile.following);
+      caption += baris('Likes', profile.likes);
+      caption += baris('Pengunjung', profile.watcherNum);
+      caption += baris('Hero Dimiliki', profile.heroCount);
+      caption += baris('Skin Dimiliki', profile.skinCount);
+      caption += baris('Achievement', profile.achievementScore);
+      caption += baris('Credit Score', profile.creditScore);
+      caption += baris('Gender', profile.genderName);
+      caption += baris('Status', profile.statusName);
+      caption += baris('Akun Resmi', profile.certified ? 'Ya' : 'Tidak');
+      caption += baris('Verifikasi', profile.verification);
+      caption += baris('Region', `${profile.regionName || ''}${profile.countryCode ? ` (${profile.countryCode.toUpperCase()})` : ''}`);
+      caption += baris('Tim', profile.teamId && profile.teamId !== '0' ? profile.teamId : '');
+      caption += baris('Status Login Terakhir', waktu(profile.lastLogin));
+      if (profile.title && Array.isArray(profile.title['3']) && profile.title['3'][0]) {
+        const bagian = String(profile.title['3'][0]).split('|');
+        caption += baris('Gelar', `${bagian[2] || bagian[1] || '-'}${profile.title['2'] ? ` (sampai ${waktu(profile.title['2'])})` : ''}`);
+      }
+      if (profile.nameDisplay) {
+        caption += baris('Gelar Aktif', profile.nameDisplay.title);
+        caption += baris('Tag Nama', profile.nameDisplay.tag);
+      }
+      if (profile.mcl) {
+        caption += baris('MCL Weekly', profile.mcl.weekly && profile.mcl.weekly.length ? profile.mcl.weekly.join(', ') : '');
+        caption += baris('MCL Season', profile.mcl.season && profile.mcl.season.length ? profile.mcl.season.join(', ') : '');
+      }
+      caption += baris('Terdaftar', profile.registeredAtWib || tanggal(profile.registeredAt));
+      caption += baris('Dibuat (perkiraan)', tanggal(profile.createdAtGuess || profile.firstSeenAt));
+      caption += baris('Umur Akun', profile.accountAge ? profile.accountAge.text : '');
+      caption += baris('Skin Pertama', profile.firstUnlock && profile.firstUnlock.skinId ? `${profile.firstUnlock.skinId}${profile.firstUnlock.tag4 ? ` (${tanggal(profile.firstUnlock.tag4.iso)})` : ''}` : '');
+
+      caption += judul(`KOLEKSI SKIN (${profile.skinCount || 0})`);
+      if (profile.collection) {
+        caption += baris('Level Koleksi', `${profile.collection.levelName} (${profile.collection.level})`);
+        caption += baris('Poin Koleksi', `${profile.collection.points}/${profile.collection.nextLevelPoints}`);
+        if (profile.collection.qualities) caption += baris('Kualitas', `${profile.collection.qualities.common} common, ${profile.collection.qualities.exceptional} exceptional`);
+        caption += baris('Kualitas Maksimal', profile.collection.maxedQualities);
+        caption += baris('Season Koleksi', profile.collection.season);
+      }
+      if (Array.isArray(profile.ownedSkins) && profile.ownedSkins.length) {
+        profile.ownedSkins.forEach((skin, i) => {
+          if (!skin.hero && !skin.name) {
+            caption += `${i + 1}. Skin ${skin.id} (detail tidak tersedia)\n`;
+            return;
+          }
+          const ket = [skin.rarity, skin.label].filter(Boolean).join(' / ');
+          caption += `${i + 1}. ${skin.hero} - ${skin.name}${ket ? ` (${ket})` : ''}\n`;
+        });
+      } else {
+        caption += `- (kosong)\n`;
+      }
+
+      if (profile.emblem && profile.emblem['0'] && profile.emblem['0'].length) {
+        caption += judul('EMBLEM');
+        profile.emblem['0'].forEach((em, i) => {
+          caption += `• Emblem ${i + 1}: level ${em['1']}, poin ${em['4']}\n`;
+          if (Array.isArray(em['3']) && em['3'].length) {
+            caption += `   Talent: ${em['3'].map(t => `${t['0']} (${t['1']})`).join(', ')}\n`;
+          }
+          if (em['2'] && em['2']['1']) caption += `   Bonus: ${em['2']['1']}\n`;
+        });
+      }
+
+      if (Array.isArray(profile.visitors) && profile.visitors.length) {
+        caption += judul('PENGUNJUNG PROFIL');
+        profile.visitors.forEach((v, i) => {
+          caption += `${i + 1}. ${v.roleId} (server ${v.zoneId}) - level ${v.level}\n`;
+        });
+      }
+
+      if (Array.isArray(profile.affinity) && profile.affinity.length) {
+        caption += judul('AFFINITY');
+        profile.affinity.forEach((a, i) => {
+          caption += `${i + 1}. ${typeof a === 'object' ? rinci(a) : a}\n`;
+        });
+      }
+      if (Array.isArray(res.result.history) && res.result.history.length) {
+        caption += judul('HISTORY');
+        res.result.history.forEach((h, i) => {
+          caption += `${i + 1}. ${typeof h === 'object' ? rinci(h) : h}\n`;
+        });
+      }
+      if (res.result.errors && Object.keys(res.result.errors).length) {
+        caption += judul('CATATAN API');
+        Object.keys(res.result.errors).forEach(k => {
+          caption += `• ${k}: ${res.result.errors[k]}\n`;
+        });
+      }
+
+      caption += judul('STATISTIK');
+      caption += baris('Total Match', stats.totalMatches);
+      caption += baris('Menang', stats.wins);
+      caption += baris('Kalah', stats.losses);
+      caption += baris('Winrate', `${stats.winRate}%`);
+      caption += baris('Match Minggu Ini', stats.weekMatches);
+      caption += baris('Reputasi', stats.reputation);
+      caption += baris('MVP', stats.mvp);
+      caption += baris('Kalah tapi MVP', stats.loseMvp);
+      caption += baris('Poin Mingguan', stats.weekScore);
+      if (stats.kills) {
+        caption += baris('Double Kill', stats.kills.double);
+        caption += baris('Triple Kill', stats.kills.triple);
+        caption += baris('Quadra Kill', stats.kills.quadra);
+        caption += baris('Penta Kill', stats.kills.penta);
+        caption += baris('Kill 5+', stats.kills.overFive);
+      }
+      if (stats.avg) {
+        caption += baris('Rata-rata KDA', stats.avg.kda);
+        caption += baris('Rata-rata Bantuan', stats.avg.join);
+        caption += baris('Rata-rata Gold', stats.avg.money);
+        caption += baris('Rata-rata Damage', stats.avg.damage);
+        caption += baris('Rata-rata Damage Diterima', stats.avg.taken);
+        caption += baris('Rata-rata Damage Tower', stats.avg.tower);
+      }
+
+      if (Array.isArray(stats.topHeroes) && stats.topHeroes.length) {
+        caption += judul('HERO TERBAIK');
+        stats.topHeroes.forEach((h, i) => {
+          caption += `${i + 1}. ${h.hero} - ${h.matches} match, ${h.wins} menang (${h.winRate}%)\n`;
+          if (h.skinName) caption += `   Skin: ${h.skinName}${h.skinId ? ` (ID ${h.skinId})` : ''}\n`;
+        });
+      }
+
+      if (Array.isArray(stats.heroes) && stats.heroes.length) {
+        caption += judul(`SEMUA HERO (${stats.heroCount || stats.heroes.length})`);
+        stats.heroes.forEach((h, i) => {
+          caption += `${i + 1}. ${h.hero} - ${h.matches} match, ${h.wins} menang`;
+          caption += h.skinName ? ` | Skin: ${h.skinName}\n` : `\n`;
+        });
+      }
+
+      if (Array.isArray(stats.matches) && stats.matches.length) {
+        caption += judul('MATCH TERAKHIR');
+        stats.matches.forEach((mt, i) => {
+          const d = mt.detail || {};
+          caption += `\n${i + 1}. ${mt.result === 'win' ? 'MENANG' : 'KALAH'} - ${mt.pvpTypeName} - ${durasi(mt.duration)}\n`;
+          caption += baris('Waktu', waktu(mt.time));
+          caption += baris('Kubu Menang', kubu(mt.winCampName));
+          caption += baris('Hero', `${d.hero} (ID ${d.heroId})`);
+          caption += baris('KDA', `${d.kills || 0}/${d.deaths || 0}/${d.assists || 0}`);
+          caption += baris('Camp', kubu(d.campName));
+          caption += baris('Gold', d.money);
+          caption += baris('Monster', d.monsters);
+          caption += baris('Damage Hero', d.heroDamage);
+          caption += baris('Damage Tower', d.towerDamage);
+          caption += baris('Kill Beruntun Terbaik', d.maxKillNoDeath);
+          const item = Array.isArray(d.equipment) ? d.equipment.filter(v => v) : [];
+          if (item.length) caption += baris('Item', item.join(', '));
+        });
+      }
+
+      if (stats.byType) {
+        const modeAda = Object.keys(stats.byType).filter(k => stats.byType[k].matches > 0);
+        if (modeAda.length) {
+          caption += judul('REKAP PER MODE');
+          modeAda.forEach(k => {
+            const t = stats.byType[k];
+            caption += `\n• ${t.mode} - ${t.matches} match, ${t.wins} menang, ${t.mvp} MVP\n`;
+            if (t.avg) {
+              caption += `   KDA ${t.avg.kda} | Bantuan ${t.avg.join} | Gold ${t.avg.money}\n`;
+              caption += `   Damage ${t.avg.damage} | Diterima ${t.avg.taken} | Tower ${t.avg.tower}\n`;
+            }
+          });
+        }
+      }
+
+      await conn.reply(m.chat, caption, m);
+    } catch (e) {
+      console.log(e);
+      throw (typeof e === 'string' ? e : eror);
+    }
+  }
   if (command == 'supersusstalk') {
     if (!text) throw `Example : ${usedPrefix + command} 20431364`;
     m.reply(wait);
@@ -259,7 +466,7 @@ let handler = async (m, {
   }
 }
 
-handler.command = handler.help = ['ffstalk', 'mlstalk', 'mlstalk2', 'supersusstalk', 'npmstalk', 'repostalk', 'genshinstalk', 'stalkgenshin', 'hokstalk', 'robloxstalk'];
+handler.command = handler.help = ['ffstalk', 'mlstalk', 'mlstalk2', 'mlstalk3', 'supersusstalk', 'npmstalk', 'repostalk', 'genshinstalk', 'stalkgenshin', 'hokstalk', 'robloxstalk'];
 handler.tags = ['stalk'];
 handler.limit = true;
 
