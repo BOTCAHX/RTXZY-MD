@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
-    if (!text) throw `Masukan Url Dari, youtube, twitter, facebook, dll\n\n*Example:* ${usedPrefix + command} https://fb.watch/mcx9K6cb6t/?mibextid=8103lRmnirLUhozF`;    
+    if (!text) throw `Masukan Url Dari, youtube, twitter, facebook, dll\n\n*Example:* ${usedPrefix + command} https://vt.tiktok.com/ZSkGPK9Kj/`;    
     try {
         await m.reply(wait);      
         let old = new Date();
