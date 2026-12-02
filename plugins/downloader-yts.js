@@ -1,22 +1,18 @@
-import yts from 'yt-search'
+import fetch from 'node-fetch'
+
 let handler = async (m, { text }) => {
   if (!text) throw 'Cari apa?'
-  let results = await yts(text)
-  let teks = results.all.map(v => {
-    switch (v.type) {
-      case 'video': return `
-*${v.title}* (${v.url})
-Duration: ${v.timestamp}
-Uploaded ${v.ago}
-${v.views} views
-      `.trim()
-      case 'channel': return `
-*${v.name}* (${v.url})
-_${v.subCountLabel} (${v.subCount}) Subscriber_
-${v.videoCount} video
-`.trim()
-    }
-  }).filter(v => v).join('\n========================\n')
+  let res = await fetch(`https://api.botcahx.eu.org/api/search/yts?apikey=${btc}&query=${encodeURIComponent(text)}`).then(r => r.json())
+  if (!res.status || !res.result?.length) throw 'Hasil tidak ditemukan'
+  let teks = res.result.map((v, i) => {
+    let hasil = `*${i + 1}. ${v.title}*\n`
+    hasil += `⏱ Duration: ${v.duration}\n`
+    hasil += `👁 ${v.views} views\n`
+    hasil += `📅 Uploaded ${v.published_at}\n`
+    hasil += `👤 ${v.author?.name || '-'}\n`
+    hasil += (v.isLive ? '🔴 LIVE\n' : '') + `🔗 ${v.url}`
+    return hasil
+  }).join('\n========================\n')
   m.reply(teks)
 }
 handler.help = ['', 'earch'].map(v => 'yts' + v + ' <pencarian>')
