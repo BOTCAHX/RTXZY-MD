@@ -7,7 +7,7 @@ let handler = async (m, { conn, text, isOwner }) => {
     if (!code) throw 'Link invalid'
 
     let res = await conn.groupAcceptInvite(code)
-    let gid = res?.jid || res?.id || res?.gid
+    let gid = typeof res === 'string' ? res : res?.jid || res?.id || res?.gid
     if (!gid) throw 'Gagal dapat ID grup'
 
     expired = Math.floor(Math.min(999, Math.max(1, isOwner ? (expired ? parseInt(expired) : 0) : 3)))
