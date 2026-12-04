@@ -54,10 +54,15 @@ let handler = async (m, { conn, text }) => {
     for (const { jid } of sources) {
         await delay(500)
         try {
-            await conn.sendMessage(jid, { image: { url: 'https://telegra.ph/file/aa76cce9a61dc6f91f55a.jpg' }, caption: pesan, mentions: [m.sender] }, { quoted: m })
+            await conn.sendMessage(jid, { image: { url: 'https://telegra.ph/file/aa76cce9a61dc6f91f55a.jpg' }, caption: pesan, mentions: [m.sender] })
             ok++
         } catch (e) {
-            failed.push(`${jid}: ${e?.message || e}`.slice(0, 120))
+            try {
+                await conn.sendMessage(jid, { text: pesan, mentions: [m.sender] })
+                ok++
+            } catch (e2) {
+                failed.push(`${jid}: ${e2?.message || e2 || e?.message || e}`.slice(0, 120))
+            }
         }
     }
 
