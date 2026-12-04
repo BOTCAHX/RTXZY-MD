@@ -161,6 +161,33 @@ export default handler;
 
 let old = new Date();
 const _sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchRednote(url) {
+    const referers = ['https://www.xiaohongshu.com/', 'https://www.rednote.com/', 'https://rednote.com/'];
+    let lastErr;
+    for (const ref of referers) {
+        try {
+            const res = await axios.get(url, {
+                responseType: 'arraybuffer',
+                timeout: 30000,
+                headers: {
+                    Referer: ref,
+                    Origin: ref.replace(/\/$/, ''),
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                    Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,video/*,*/*;q=0.8',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                },
+                maxRedirects: 5,
+                validateStatus: (s) => s >= 200 && s < 400,
+            });
+            const buf = Buffer.from(res.data);
+            if (buf.length) return buf;
+        } catch (e) {
+            lastErr = e;
+        }
+    }
+    throw lastErr || new Error('Gagal mengunduh media');
+}
 async function _tiktok(link, m, conn) {
     try {
         if (global.db.data.users[m.sender].limit > 0) {
@@ -486,12 +513,12 @@ async function _xiaohongshu(url, m) {
             const title = meta?.title || "No title";
 
             if (media.videoUrl) {
+                const videoBuf = await fetchRednote(media.videoUrl);
                 await conn.sendMessage(
                     m.chat,
                     {
-                        video: {
-                            url: media.videoUrl,
-                        },
+                        video: videoBuf,
+                        mimetype: 'video/mp4',
                         caption: `🍟 *Fetching* : ${(new Date() - old) * 1} ms`,
                     },
                     {
@@ -499,16 +526,17 @@ async function _xiaohongshu(url, m) {
                     }
                 );
             } else if (media.images && media.images.length > 0) {
-                for (let img of media.images) {
-                    await _sleep(3000);
+                for (let i = 0; i < media.images.length; i++) {
+                    const imgBuf = await fetchRednote(media.images[i]);
                     await conn.sendMessage(
                         m.chat,
                         {
-                            image: { url: img },
+                            image: imgBuf,
                             caption: `🍟 *Fetching* : ${(new Date() - old) * 1} ms`,
                         },
                         { quoted: m }
-                    );               
+                    );
+                    if (i < media.images.length - 1) await _sleep(1500);
                 }
             }
         } else {
