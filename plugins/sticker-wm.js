@@ -1,10 +1,10 @@
-import uploadImage from '../lib/uploadImage.js'
-import fetch from 'node-fetch'
 import { proto } from '../lib/simple.js'
 import { addExif } from '../lib/sticker.js'
+import { imageToWebp, videoToWebp } from '../lib/exif.js'
 
 const WEBP_MIME = 'image/webp'
 const OPUS_MIME = 'audio/ogg; codecs=opus'
+const audioCache = new Map()
 
 function varint(value) {
   const bytes = []
@@ -141,8 +141,26 @@ function embeddedAudio(node) {
   }
 }
 
+function cacheKey(sticker, id) {
+  const sha = sticker?.fileSha256
+  if (sha?.length) return Buffer.from(sha).toString('hex')
+  return id || null
+}
+
+function rememberAudio(sticker, id, audio) {
+  const key = cacheKey(sticker, id)
+  if (!key || !audio) return
+  if (audioCache.size > 60) audioCache.delete(audioCache.keys().next().value)
+  audioCache.set(key, audio)
+}
+
+function recallAudio(sticker, id) {
+  const key = cacheKey(sticker, id)
+  return key ? audioCache.get(key) || null : null
+}
+
 function inspectWebp(buffer) {
-  if (!looksWebp(buffer) || buffer.length < 30) throw new Error('Hasil watermark bukan WebP.')
+  if (!looksWebp(buffer) || buffer.length < 30) throw new Error('Hasil stiker bukan WebP.')
   switch (buffer.toString('latin1', 12, 16)) {
     case 'VP8 ':
       return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff, animated: false }
@@ -198,8 +216,8 @@ async function buildAudioField(bridge, audio) {
   return audio?.rawBytes?.length ? audio.rawBytes : null
 }
 
-async function sendAudioSticker(conn, chat, origin, img, packname, author, audio) {
-  const stamped = await addExif(img, packname, author).catch(() => img)
+async function sendAudioSticker(conn, chat, origin, img, options, audio) {
+  const stamped = await addExif(img, options.packname, options.author).catch(() => img)
   const finalWebp = looksWebp(stamped) ? stamped : img
   const meta = inspectWebp(finalWebp)
 
@@ -222,13 +240,15 @@ async function sendAudioSticker(conn, chat, origin, img, packname, author, audio
 let handler = async (m, { conn, text, usedPrefix, command }) => {
   let q = m.quoted ? m.quoted : m
   let mime = (q.msg || q).mimetype || ''
-  if (!text) throw `Example ${usedPrefix} ${command} asep`;
   if (/video/g.test(mime) && (q.msg || q).seconds > 11) return m.reply('Maksimal 10 detik!')
-  await m.reply(wait)
+
+  let options = {
+    packname: text || global.packname || '',
+    author: global.author || ''
+  }
 
   try {
-    let img = null
-    if (typeof q.download === 'function') img = await q.download().catch(() => null)
+    let img = typeof q.download === 'function' ? await q.download().catch(() => null) : null
     if (!img?.length) {
       const sticker = stickerOf(q) || stickerOf(q.fakeObj)
       if (sticker && conn._client?.message?.downloadBytes) {
@@ -236,39 +256,35 @@ let handler = async (m, { conn, text, usedPrefix, command }) => {
         if (bytes?.length) img = Buffer.from(bytes)
       }
     }
-    if (!img?.length) throw `Balas gambar/video/stiker dengan perintah ${usedPrefix} ${command}`
+    if (!img?.length) throw new Error('media tidak bisa diunduh, balas stiker/gambar/video')
 
-    const audio = /webp/i.test(mime) ? embeddedAudio(q) : null
-    if (audio && looksWebp(img)) {
-      await sendAudioSticker(conn, m.chat, m, img, text || '', '', audio)
+    const isStickerMedia = looksWebp(img) || /webp/i.test(mime)
+    const audio = isStickerMedia ? embeddedAudio(q) || embeddedAudio(q.fakeObj) || recallAudio(q, q.id) : null
+
+    if (isStickerMedia && audio) {
+      await sendAudioSticker(conn, m.chat, m, img, options, audio)
       return
     }
 
-    let media = await uploadImage(img, "true").catch(() => null)
-    let sticker = {
-      packname: text || '',
-      author: ''
+    let webpBuffer = img
+    if (!isStickerMedia) {
+      webpBuffer = /video|gif/i.test(mime) ? await videoToWebp(img) : await imageToWebp(img)
     }
-    if ((q.msg || q).isAnimated === true) {
-      let video = null
-      try {
-        let res = await fetch(`https://api.botcahx.eu.org/api/tools/webp2mp4?url=${media}&apikey=${btc}`)
-        let json = await res.json()
-        video = json?.result || null
-      } catch {}
+    const buffer = await addExif(webpBuffer, options.packname, options.author).catch(() => webpBuffer)
 
-      if (video) {
-        await conn.sendVideoAsSticker(m.chat, video, m, sticker)
-      } else {
-        await conn.sendImageAsSticker(m.chat, img, m, sticker)
-      }
-    } else {
-      await conn.sendImageAsSticker(m.chat, img, m, sticker)
-    }
+    await conn.sendMessage(m.chat, { sticker: { url: buffer } }, { quoted: m })
   } catch (e) {
-    console.log(e)
-    throw `Gagal! Balas gambar/video dengan caption *${usedPrefix} ${command}*`
+    console.error('[wm]', e)
+    throw `Gagal: ${e?.message || e}`
   }
+}
+
+handler.before = async (m) => {
+  try {
+    if (!/sticker/i.test(m.mtype || '')) return
+    const audio = embeddedAudio(m.msg)
+    if (audio) rememberAudio(m.msg, m.id, audio)
+  } catch {}
 }
 
 handler.help = ['wm', 'watermark']
