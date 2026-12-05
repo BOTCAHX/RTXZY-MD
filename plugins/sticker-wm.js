@@ -147,16 +147,26 @@ function cacheKey(sticker, id) {
   return id || null
 }
 
+function audioKeys(sticker, id) {
+  const keys = [cacheKey(sticker, id)]
+  if (id) keys.push(id)
+  return [...new Set(keys.filter(Boolean))]
+}
+
 function rememberAudio(sticker, id, audio) {
-  const key = cacheKey(sticker, id)
-  if (!key || !audio) return
-  if (audioCache.size > 60) audioCache.delete(audioCache.keys().next().value)
-  audioCache.set(key, audio)
+  if (!audio) return
+  for (const key of audioKeys(sticker, id)) {
+    if (audioCache.size > 60) audioCache.delete(audioCache.keys().next().value)
+    audioCache.set(key, audio)
+  }
 }
 
 function recallAudio(sticker, id) {
-  const key = cacheKey(sticker, id)
-  return key ? audioCache.get(key) || null : null
+  for (const key of audioKeys(sticker, id)) {
+    const audio = audioCache.get(key)
+    if (audio) return audio
+  }
+  return null
 }
 
 function inspectWebp(buffer) {
@@ -237,45 +247,76 @@ async function sendAudioSticker(conn, chat, origin, img, options, audio) {
   await conn.sendMessage(chat, { stickerMessage }, { quoted: origin })
 }
 
-let handler = async (m, { conn, text, usedPrefix, command }) => {
-  let q = m.quoted ? m.quoted : m
-  let mime = (q.msg || q).mimetype || ''
-  if (/video/g.test(mime) && (q.msg || q).seconds > 11) return m.reply('Maksimal 10 detik!')
+function candidatesOf(m) {
+  const list = []
+  const push = (v) => {
+    if (v && typeof v === 'object' && !list.includes(v)) list.push(v)
+  }
+  const quotedMessage = m.msg?.contextInfo?.quotedMessage
+  push(m.quoted)
+  push(m.quoted?.msg)
+  push(m.quoted?.fakeObj?.message?.stickerMessage)
+  push(quotedMessage?.stickerMessage)
+  push(quotedMessage)
+  push(m.msg?.message?.stickerMessage)
+  return list
+}
 
-  let options = {
+let handler = async (m, { conn, text }) => {
+  const quotedId = m.msg?.contextInfo?.stanzaId || m.quoted?.id
+  const candidates = candidatesOf(m)
+  const stickerMeta = candidates.map(stickerOf).find(Boolean) || null
+  const mediaType = String(stickerMeta?.mimetype || m.quoted?.mimetype || '').toLowerCase()
+  if (/video/.test(mediaType) && (stickerMeta?.seconds || m.quoted?.seconds) > 11) return m.reply('Maksimal 10 detik!')
+
+  const options = {
     packname: text || global.packname || '',
     author: global.author || ''
   }
 
   try {
-    let img = typeof q.download === 'function' ? await q.download().catch(() => null) : null
-    if (!img?.length) {
-      const sticker = stickerOf(q) || stickerOf(q.fakeObj)
-      if (sticker && conn._client?.message?.downloadBytes) {
-        const bytes = await conn._client.message.downloadBytes({ stickerMessage: sticker }).catch(() => null)
-        if (bytes?.length) img = Buffer.from(bytes)
-      }
+    let img = typeof m.quoted?.download === 'function' ? await m.quoted.download().catch(() => null) : null
+    if (!img?.length && stickerMeta && conn._client?.message?.downloadBytes) {
+      const bytes = await conn._client.message.downloadBytes({ stickerMessage: stickerMeta }).catch(() => null)
+      if (bytes?.length) img = Buffer.from(bytes)
     }
-    if (!img?.length) throw new Error('media tidak bisa diunduh, balas stiker/gambar/video')
+    if (!img?.length) throw new Error('media tidak bisa diunduh, kirim ulang lalu balas cepat')
 
-    const isStickerMedia = looksWebp(img) || /webp/i.test(mime)
-    const audio = isStickerMedia ? embeddedAudio(q) || embeddedAudio(q.fakeObj) || recallAudio(q, q.id) : null
+    const isStickerMedia = looksWebp(img) || /webp/.test(mediaType)
+    let audio = null
+    if (isStickerMedia) {
+      for (const cand of candidates) {
+        audio = embeddedAudio(cand)
+        if (audio) break
+      }
+      if (!audio) audio = recallAudio(stickerMeta, quotedId)
+    }
 
     if (isStickerMedia && audio) {
-      await sendAudioSticker(conn, m.chat, m, img, options, audio)
-      return
+      try {
+        await sendAudioSticker(conn, m.chat, m, img, options, audio)
+        return
+      } catch (e) {
+        console.error('[wm audio]', e)
+      }
     }
 
     let webpBuffer = img
     if (!isStickerMedia) {
-      webpBuffer = /video|gif/i.test(mime) ? await videoToWebp(img) : await imageToWebp(img)
+      webpBuffer = /video|gif/.test(mediaType) ? await videoToWebp(img) : await imageToWebp(img)
     }
     const buffer = await addExif(webpBuffer, options.packname, options.author).catch(() => webpBuffer)
 
-    await conn.sendMessage(m.chat, { sticker: { url: buffer } }, { quoted: m })
+    try {
+      await conn.sendMessage(m.chat, { sticker: { url: buffer } }, { quoted: m })
+    } catch (e) {
+      console.error('[wm kirim]', e)
+      await conn.sendImageAsSticker(m.chat, buffer, m, options)
+    }
   } catch (e) {
     console.error('[wm]', e)
-    throw `Gagal: ${e?.message || e}`
+    const where = String(e?.stack || '').match(/(?:plugins|lib)\/[^\s:]+:\d+/)?.[0] || ''
+    throw `Gagal: ${e?.message || e}${where ? ` (${where})` : ''}`
   }
 }
 
