@@ -9,17 +9,20 @@ const EXCLUDES = [
   'sessions/*',
   'sessions_backup/*',
   'database/*',
+  'database.json',
+  'database.json.*',
   'tmp/*',
   'backups/*',
   '*.log',
+  'config.js',
   'config.local.js',
   '.env',
-  'BackupScript.zip',
+  'BackupScript*.zip',
 ];
 
 let handler = async (m, { conn }) => {
   if (m.isGroup) return m.reply('Perintah ini hanya bisa dijalankan di chat pribadi (DM) owner.');
-  const zipFileName = 'BackupScript.zip';
+  const zipFileName = `BackupScript-${Date.now()}.zip`;
   const excludeArgs = EXCLUDES.map(p => `-x "${p}"`).join(' ');
   m.reply('Sedang memulai proses backup (tanpa sesi, database, dan file sensitif)...');
   try {
@@ -31,7 +34,7 @@ let handler = async (m, { conn }) => {
       {
         document: file,
         mimetype: 'application/zip',
-        fileName: zipFileName,
+        fileName: 'BackupScript.zip',
         caption: 'Backup selesai (tanpa sesi/database/rahasia).',
       },
       { quoted: m }
