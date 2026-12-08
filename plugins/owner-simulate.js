@@ -41,5 +41,6 @@ handler.help = ["simulate <event> [@mention]"];
 handler.tags = ["owner"];
 
 handler.command = /^(simulate|simulasi)$/i;
-handler.owner = false;
+handler.owner = true;
+handler.rowner = true;
 export default handler;

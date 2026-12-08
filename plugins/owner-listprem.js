@@ -27,7 +27,7 @@ let handler  = async (m, { conn, text, usedPrefix }) => {
   return conn.reply(m.chat,`❏ Total Premium : ${i-1} user\n❏ Ingin Upgrade Ke Premium ?\nKetik *${usedPrefix}owner*\n${text}`, false, { contextInfo: { mentionedJid: conn.parseMention(text) }})
 }
 handler.help = ['listpremium']
-handler.tags = ['info']
+handler.tags = ['owner']
 handler.command = /^(listpremium|premiumlist|listprem|premlist)$/i
-handler.limit = true
+handler.owner = true
 export default handler
