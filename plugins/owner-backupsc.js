@@ -4,54 +4,52 @@ import cp from 'child_process';
 import { promisify } from 'util';
 let exec_ = promisify(exec).bind(cp);
 
-let handler = async (m, { conn, isROwner }) => {
-   try {
-      let zipFileName = `BackupScript.zip`;
+const EXCLUDES = [
+  'node_modules/*',
+  'sessions/*',
+  'sessions_backup/*',
+  'database/*',
+  'tmp/*',
+  'backups/*',
+  '*.log',
+  'config.local.js',
+  '.env',
+  'BackupScript.zip',
+];
 
-      m.reply("Sedang memulai proses backup. Harap tunggu...");
-
-      setTimeout(() => {
-         let zipCommand = `zip -r ${zipFileName} * -x "node_modules/*"`;
-         exec_(zipCommand, (err, stdout) => {
-            if (err) {
-               m.reply("Terjadi kesalahan saat membuat file zip.");
-               console.error(err);
-               return;
-            }
-
-            setTimeout(() => {
-               if (fs.existsSync(zipFileName)) {
-                  const file = fs.readFileSync(zipFileName);
-                  conn.sendMessage(
-                     m.chat,
-                     {
-                        document: file,
-                        mimetype: "application/zip",
-                        fileName: zipFileName,
-                        caption: "Backup selesai. Silakan unduh file backup.",
-                     },
-                     { quoted: m }
-                  );
-
-                  setTimeout(() => {
-                     fs.unlinkSync(zipFileName);
-                     m.reply("File backup telah dihapus.");
-                  }, 5000);
-               } else {
-                  m.reply("File zip tidak ditemukan.");
-               }
-            }, 60000); // Wait for 1 minute to ensure the zip file is created
-         });
-      }, 1000);
-   } catch (error) {
-      m.reply("Terjadi kesalahan saat melakukan backup.");
-      console.error(error);
-   }
+let handler = async (m, { conn }) => {
+  if (m.isGroup) return m.reply('Perintah ini hanya bisa dijalankan di chat pribadi (DM) owner.');
+  const zipFileName = 'BackupScript.zip';
+  const excludeArgs = EXCLUDES.map(p => `-x "${p}"`).join(' ');
+  m.reply('Sedang memulai proses backup (tanpa sesi, database, dan file sensitif)...');
+  try {
+    await exec_(`zip -r ${zipFileName} . ${excludeArgs}`);
+    if (!fs.existsSync(zipFileName)) return m.reply('File zip tidak ditemukan.');
+    const file = fs.readFileSync(zipFileName);
+    await conn.sendMessage(
+      m.chat,
+      {
+        document: file,
+        mimetype: 'application/zip',
+        fileName: zipFileName,
+        caption: 'Backup selesai (tanpa sesi/database/rahasia).',
+      },
+      { quoted: m }
+    );
+  } catch (error) {
+    m.reply('Terjadi kesalahan saat melakukan backup.');
+    console.error(error);
+  } finally {
+    try {
+      if (fs.existsSync(zipFileName)) fs.unlinkSync(zipFileName);
+    } catch {}
+  }
 };
 
-handler.help = ["backupsc"];
-handler.tags = ["owner"];
-handler.command = ["backupsc"];
+handler.help = ['backupsc'];
+handler.tags = ['owner'];
+handler.command = ['backupsc'];
 handler.owner = true;
+handler.rowner = true;
 
 export default handler;
