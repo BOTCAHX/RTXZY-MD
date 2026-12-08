@@ -33,7 +33,7 @@ let handler = async (m, { conn }) => {
   if (m.isGroup) return m.reply('Perintah ini hanya bisa dijalankan di chat pribadi (DM) owner.');
   const zipFileName = `BackupScript-${Date.now()}.zip`;
   const excludeArgs = buildExcludes().map(p => `-x "${p}"`).join(' ');
-  m.reply('Sedang memulai proses backup (tanpa sesi, database, dan file sensitif)...');
+  m.reply('Sedang memulai proses backup script...');
   try {
     await exec_(`zip -r ${zipFileName} . ${excludeArgs}`);
     if (!fs.existsSync(zipFileName)) return m.reply('File zip tidak ditemukan.');
@@ -44,7 +44,7 @@ let handler = async (m, { conn }) => {
         document: file,
         mimetype: 'application/zip',
         fileName: 'BackupScript.zip',
-        caption: 'Backup selesai (tanpa sesi/database/rahasia).',
+        caption: 'Backup selesai.',
       },
       { quoted: m }
     );
