@@ -18,11 +18,18 @@ BLOCKED_NETS.addSubnet('100.64.0.0', 10, 'ipv4');
 BLOCKED_NETS.addSubnet('127.0.0.0', 8, 'ipv4');
 BLOCKED_NETS.addSubnet('169.254.0.0', 16, 'ipv4');
 BLOCKED_NETS.addSubnet('172.16.0.0', 12, 'ipv4');
+BLOCKED_NETS.addSubnet('192.0.0.0', 24, 'ipv4');
+BLOCKED_NETS.addSubnet('192.0.2.0', 24, 'ipv4');
 BLOCKED_NETS.addSubnet('192.168.0.0', 16, 'ipv4');
+BLOCKED_NETS.addSubnet('198.18.0.0', 15, 'ipv4');
+BLOCKED_NETS.addSubnet('198.51.100.0', 24, 'ipv4');
+BLOCKED_NETS.addSubnet('203.0.113.0', 24, 'ipv4');
 BLOCKED_NETS.addSubnet('224.0.0.0', 4, 'ipv4');
 BLOCKED_NETS.addSubnet('240.0.0.0', 4, 'ipv4');
 BLOCKED_NETS.addAddress('::', 'ipv6');
 BLOCKED_NETS.addAddress('::1', 'ipv6');
+BLOCKED_NETS.addSubnet('100::', 64, 'ipv6');
+BLOCKED_NETS.addSubnet('2001:db8::', 32, 'ipv6');
 BLOCKED_NETS.addSubnet('fc00::', 7, 'ipv6');
 BLOCKED_NETS.addSubnet('fe80::', 10, 'ipv6');
 BLOCKED_NETS.addSubnet('ff00::', 8, 'ipv6');
@@ -51,7 +58,7 @@ function isPrivateIp(ip) {
   return true;
 }
 
-async function resolvePublicIp(rawUrl) {
+async function resolvePublicTarget(rawUrl) {
   let u;
   try {
     u = new URL(rawUrl);
@@ -67,79 +74,111 @@ async function resolvePublicIp(rawUrl) {
   }
   if (net.isIP(host)) {
     if (isPrivateIp(host)) throw new Error('Akses ke IP privat/lokal tidak diizinkan.');
-    return host;
+    return {
+      url: u.href,
+      records: [{ address: host, family: net.isIPv6(host) ? 6 : 4 }]
+    };
   }
-  const records = await dns.promises.lookup(host, { all: true });
-  if (!records.length || records.some(r => isPrivateIp(r.address))) {
+  const rawRecords = await dns.promises.lookup(host, { all: true });
+  if (!rawRecords.length || rawRecords.some(r => isPrivateIp(r.address))) {
     throw new Error('Host mengarah ke IP privat/lokal yang diblokir.');
   }
-  return records[0].address;
+  const records = rawRecords.map(r => {
+    const clean = String(r.address).split('%')[0];
+    return { address: clean, family: net.isIPv6(clean) ? 6 : 4 };
+  });
+  return { url: u.href, records };
 }
 
-function pinnedLookup(pinnedIp) {
-  const clean = String(pinnedIp).split('%')[0];
-  const family = net.isIPv6(clean) ? 6 : 4;
+function pinnedLookup(records) {
   return (_hostname, opts, cb) => {
     if (typeof opts === 'function') {
       cb = opts;
       opts = {};
     }
-    if (opts?.all) return cb(null, [{ address: clean, family }]);
-    return cb(null, clean, family);
+    if (opts?.all) return cb(null, records);
+    const first = records[0];
+    return cb(null, first.address, first.family);
   };
+}
+
+function closeHop(res, httpAgent, httpsAgent) {
+  try { res?.data?.destroy?.(); } catch {}
+  try { res?.request?.res?.destroy?.(); } catch {}
+  try { res?.request?.destroy?.(); } catch {}
+  try { httpAgent?.destroy?.(); } catch {}
+  try { httpsAgent?.destroy?.(); } catch {}
 }
 
 async function safeFetchStream(startUrl) {
   const ac = new AbortController();
-  let activeStream = null;
+  let activeClose = null;
   const deadline = setTimeout(() => {
     ac.abort(new Error('Waktu permintaan habis.'));
-    if (activeStream) activeStream.destroy(new Error('Waktu permintaan habis.'));
+    if (activeClose) activeClose();
   }, TIMEOUT_MS);
 
   try {
     let current = startUrl;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      const pinnedIp = await resolvePublicIp(current);
-      const lookup = pinnedLookup(pinnedIp);
-      const res = await axios.get(current, {
-        responseType: 'stream',
-        signal: ac.signal,
-        maxRedirects: 0,
-        httpAgent: new http.Agent({ lookup }),
-        httpsAgent: new https.Agent({ lookup }),
-        validateStatus: s => s >= 200 && s < 400,
-        headers: {
-          'Referer': current,
-          'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      const { url, records } = await resolvePublicTarget(current);
+      const lookup = pinnedLookup(records);
+      const httpAgent = new http.Agent({ lookup, keepAlive: false });
+      const httpsAgent = new https.Agent({ lookup, keepAlive: false });
+      let res = null;
+      activeClose = () => closeHop(res, httpAgent, httpsAgent);
+
+      try {
+        res = await axios.get(url, {
+          responseType: 'stream',
+          signal: ac.signal,
+          maxRedirects: 0,
+          httpAgent,
+          httpsAgent,
+          validateStatus: s => s >= 200 && s < 400,
+          headers: {
+            'Referer': url,
+            'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+          }
+        });
+
+        if (res.status >= 300 && res.status < 400) {
+          const loc = res.headers?.location;
+          closeHop(res, httpAgent, httpsAgent);
+          if (!loc) throw new Error(`Respons redirect tidak valid (HTTP ${res.status}).`);
+          current = new URL(loc, url).href;
+          continue;
         }
-      });
-      if (res.status >= 300 && res.status < 400 && res.headers.location) {
-        res.data.destroy();
-        current = new URL(res.headers.location, current).toString();
-        continue;
-      }
-      activeStream = res.data;
-      const contentLength = Number(res.headers['content-length'] || 0);
-      if (contentLength > MAX_BYTES) {
-        res.data.destroy();
-        throw new Error(`Ukuran file melebihi batas maksimal (${formatSize(MAX_BYTES)}).`);
-      }
-      const chunks = [];
-      let total = 0;
-      for await (const chunk of res.data) {
-        if (ac.signal.aborted) throw new Error('Waktu permintaan habis.');
-        total += chunk.length;
-        if (total > MAX_BYTES) {
-          res.data.destroy();
+
+        if (res.status < 200 || res.status >= 300) {
+          closeHop(res, httpAgent, httpsAgent);
+          throw new Error(`Permintaan gagal dengan status HTTP ${res.status}.`);
+        }
+
+        const contentLength = Number(res.headers['content-length'] || 0);
+        if (contentLength > MAX_BYTES) {
+          closeHop(res, httpAgent, httpsAgent);
           throw new Error(`Ukuran file melebihi batas maksimal (${formatSize(MAX_BYTES)}).`);
         }
-        chunks.push(chunk);
+
+        const chunks = [];
+        let total = 0;
+        for await (const chunk of res.data) {
+          if (ac.signal.aborted) throw new Error('Waktu permintaan habis.');
+          total += chunk.length;
+          if (total > MAX_BYTES) {
+            throw new Error(`Ukuran file melebihi batas maksimal (${formatSize(MAX_BYTES)}).`);
+          }
+          chunks.push(chunk);
+        }
+        return {
+          headers: res.headers,
+          buffer: Buffer.concat(chunks)
+        };
+      } finally {
+        activeClose = null;
+        closeHop(res, httpAgent, httpsAgent);
       }
-      return {
-        headers: res.headers,
-        buffer: Buffer.concat(chunks)
-      };
     }
     throw new Error('Terlalu banyak redirect.');
   } finally {
