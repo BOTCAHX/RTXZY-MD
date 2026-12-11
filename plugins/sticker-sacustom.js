@@ -220,16 +220,30 @@ async function deliverStickerAudio(conn, chat, origin, sticker) {
   }, { quoted: origin })
 }
 
-function getVisualMedia(m) {
-  const source = m.quoted ? m.quoted : m
+function visualKind(source) {
   const payload = source.msg || source
   const mime = payload.mimetype || ''
   const mtype = source.mtype || ''
 
-  if (mtype === 'stickerMessage' || mime.includes('webp')) return { source, kind: 'sticker', payload }
-  if (mtype === 'videoMessage' || mime.startsWith('video/')) return { source, kind: 'video', payload }
-  if (mtype === 'imageMessage' || mime.startsWith('image/')) return { source, kind: 'image', payload }
-  return { source: null, kind: null, payload }
+  if (mtype === 'stickerMessage' || mime.includes('webp')) return 'sticker'
+  if (mtype === 'videoMessage' || mime.startsWith('video/')) return 'video'
+  if (mtype === 'imageMessage' || mime.startsWith('image/')) return 'image'
+  return null
+}
+
+// Media di pesan yang dikirim diutamakan; pesan yang di-reply hanya cadangan. Dulu yang di-reply selalu dipilih,
+// jadi gambar ber-caption perintah yang me-reply teks dianggap tidak ada medianya.
+function getVisualMedia(m) {
+  for (const source of [m, m.quoted].filter(Boolean)) {
+    const kind = visualKind(source)
+    if (kind) return { source, kind, payload: source.msg || source }
+  }
+  return { source: null, kind: null, payload: m.msg || m }
+}
+
+function isAudioMessage(source) {
+  const payload = source.msg || source
+  return source.mtype === 'audioMessage' || String(payload.mimetype || '').startsWith('audio/')
 }
 
 let handler = async (m, { conn, text, usedPrefix, command }) => {
@@ -304,15 +318,15 @@ handler.before = async (m, { conn }) => {
   const body = String(m.text || '').trim()
   if (/^[.!#/]/.test(body)) return
 
-  const q = m.quoted ? m.quoted : m
-  const payload = q.msg || q
-  const mime = payload.mimetype || ''
-  const mtype = q.mtype || ''
-
-  const isAudio = mtype === 'audioMessage' || mime.startsWith('audio/')
-  if (!isAudio) return
+  // Audio yang dikirim langsung diutamakan; dulu audio yang me-reply pesan konfirmasi bot diabaikan karena yang dicek
+  // selalu pesan yang di-reply (teks), lalu sesinya kedaluwarsa.
+  const q = [m, m.quoted].filter(Boolean).find(isAudioMessage)
+  if (!q) return
 
   session.processing = true
+  // Timer hanya untuk menunggu audio. Kalau dibiarkan, proses yang lewat batas waktu menghapus sesi dan mengirim
+  // "tidak ada audio masuk", lalu stikernya tetap terkirim setelah pesan batal itu.
+  if (session.timeout) clearTimeout(session.timeout)
   try {
     const audioRaw = await q.download()
     if (!audioRaw?.length) throw new Error('Audio gagal diunduh.')
