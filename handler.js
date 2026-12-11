@@ -2,6 +2,7 @@ const __filename = import.meta.filename;
 import simple, { isNewsletterJid } from './lib/simple.js'
 import util from 'util'
 import print from './lib/print.js'
+import { blockPrivateChat } from './lib/antipc.js'
 
 const isNumber = x => typeof x === 'number' && !isNaN(x)
 const delay = ms => isNumber(ms) && new Promise(resolve => setTimeout(resolve, ms))
@@ -1027,7 +1028,9 @@ export default {
             let isOwner = isROwner || m.fromMe
             let isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '')).includes(String(m.sender).replace(/[^0-9]/g, ''))
             let isPrems = isROwner || (db.data.users[m.sender].premiumTime > 0 || db.data.users[m.sender].premium)
-           
+            // .on antipc: chat pribadi dari bukan owner/premium diperingatkan lalu diblokir, tanpa diproses plugin lain.
+            if (await blockPrivateChat(this, m, { isOwner, isPrems })) return
+
             // const groupMetadata = (m.isGroup ? (conn.chats[m.chat] || {}).metadata || (await this.groupMetadata(m.chat).catch((_) => null)) : {}) || {};
             // const participants = (m.isGroup ? groupMetadata.participants : []) || [];
             // const user = (m.isGroup ? participants.find((u) => conn.getJid(u.id) === m.sender) : {}) || {}; // User Data

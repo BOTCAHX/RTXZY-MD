@@ -143,6 +143,16 @@ let handler = async (m, { conn, usedPrefix, command, args, isOwner, isAdmin, isR
       }
       conn.anticall = isEnable;
       break;
+    case "antipc":
+      isAll = true;
+      if (!isOwner) {
+        global.dfail("owner", m, conn);
+        throw false;
+      }
+      // Disimpan di database (bukan memori) supaya tetap aktif setelah bot restart. Dipakai lib/antipc.js.
+      global.db.data.settings = global.db.data.settings || {};
+      global.db.data.settings.antiPC = isEnable;
+      break;
     case "restrict":
       isAll = true;
       if (!isROwner) {
@@ -328,6 +338,7 @@ List option:
 | viewonce
 | document
 | anticall
+| antipc
 | restrict
 | nyimak
 | autoread
