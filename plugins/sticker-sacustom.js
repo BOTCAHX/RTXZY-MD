@@ -17,6 +17,9 @@ const PAD_FILTER = 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:5
 const OPUS_ARGS = [
   '-vn',
   '-map_metadata', '-1',
+  // Audio yang terlalu pelan (sekitar -33 dB rata-rata) ditolak WhatsApp: "Tidak bisa memutar suara stiker" di iOS,
+  // Android dan WA Web. Dinormalkan ke -16 LUFS supaya semua klien memutarnya.
+  '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11',
   '-c:a', 'libopus',
   '-b:a', '64k',
   '-ar', '48000',
