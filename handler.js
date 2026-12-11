@@ -993,6 +993,16 @@ export default {
                 this.msgqueque.push(m.id || m.key.id)
                 await delay(this.msgqueque.length * 1000)
             }
+		 let isROwner = [global.conn?.user?.jid, ...(global.owner || [])]
+			.filter(v => v != null)
+			.map(v => String(v).replace(/[^0-9]/g, ''))
+			.includes(String((this.getJid ? this.getJid(m.sender) : null) || m.sender).replace(/[^0-9]/g, ''));
+            let isOwner = isROwner || m.fromMe
+            let isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '')).includes(String(m.sender).replace(/[^0-9]/g, ''))
+            let isPrems = isROwner || (db.data.users[m.sender].premiumTime > 0 || db.data.users[m.sender].premium)
+            // .on antipc: chat pribadi dari bukan owner/premium diperingatkan lalu diblokir. Dicek sebelum hook
+            // plugin.all supaya hook seperti _autoresponlink tidak sempat membalas chat yang akan diblokir.
+            if (await blockPrivateChat(this, m, { isOwner, isPrems })) return
             for (let name in global.plugins) {
                 let plugin = global.plugins[name]
                 if (!plugin) continue
@@ -1021,15 +1031,7 @@ export default {
                   ? conn.getJid(m.sender)?.replace(/[^0-9]/g, '') + '@s.whatsapp.net' 
                   : m.sender.replace(/[^0-9]/g, '') + '@s.whatsapp.net'
               );**/
-		 let isROwner = [global.conn?.user?.jid, ...(global.owner || [])]
-			.filter(v => v != null)
-			.map(v => String(v).replace(/[^0-9]/g, ''))
-			.includes(String((this.getJid ? this.getJid(m.sender) : null) || m.sender).replace(/[^0-9]/g, ''));
-            let isOwner = isROwner || m.fromMe
-            let isMods = isOwner || global.mods.map(v => v.replace(/[^0-9]/g, '')).includes(String(m.sender).replace(/[^0-9]/g, ''))
-            let isPrems = isROwner || (db.data.users[m.sender].premiumTime > 0 || db.data.users[m.sender].premium)
-            // .on antipc: chat pribadi dari bukan owner/premium diperingatkan lalu diblokir, tanpa diproses plugin lain.
-            if (await blockPrivateChat(this, m, { isOwner, isPrems })) return
+            // isROwner/isOwner/isMods/isPrems dihitung sebelum hook plugin.all (lihat antipc di atas).
 
             // const groupMetadata = (m.isGroup ? (conn.chats[m.chat] || {}).metadata || (await this.groupMetadata(m.chat).catch((_) => null)) : {}) || {};
             // const participants = (m.isGroup ? groupMetadata.participants : []) || [];
