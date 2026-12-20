@@ -12,7 +12,14 @@ let handler = async (m, {
     m.reply(wait);
     try {
       let ff = await fetch(`https://api.botcahx.eu.org/api/stalk/ff?id=${text}&apikey=${btc}`).then(res => res.json());
-      await conn.reply(m.chat, ff.result.userNameGame, m);
+      if (!ff.status || !ff.result) throw 'Failed to fetch Free Fire data';
+      let r = ff.result;
+      let caption = `*F R E E  F I R E  S T A L K*\n\n`;
+      caption += `*Open ID:* ${r.open_id || '-'}\n`;
+      caption += `*Player ID:* ${r.player_id || '-'}\n`;
+      caption += `*Nickname:* ${r.nickname || '-'}\n`;
+      caption += `*Region:* ${r.region || '-'}`;
+      await conn.sendFile(m.chat, r.img_url, 'ffstalk.jpg', caption, m);
     } catch (e) {
       console.log(e);
       throw eror;
