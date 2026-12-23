@@ -39,7 +39,7 @@ let handler = async (m, { conn, args, usedPrefix, command }) => {
   await conn.sendMessage(
     m.chat,
     {
-      image: { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSIiXrZfzbrdryj4p1M69g0gLTVE7RR00k6kXSu4vPz12R5MhFQ-vhHjKE&s' },
+      image: { url: 'https://img.magnific.com/free-vector/bank-composition-with-outdoor-landscape-classic-building-with-columns-car-pedestrian-silhouette-cityscape-vector-illustration_1284-82674.jpg' },
       caption: capt,
       mentions: [m.sender]
     },
