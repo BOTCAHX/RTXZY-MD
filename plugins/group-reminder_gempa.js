@@ -30,7 +30,6 @@ async function getGempaInfo() {
             kedalaman: res.Kedalaman,
             wilayah: res.Wilayah,
             potensi: res.Potensi,
-            gambar: res.image
         };
 
         console.log(`
@@ -38,7 +37,6 @@ async function getGempaInfo() {
         Magnitudo: ${gempaInfo.magnitude}
         Wilayah: ${gempaInfo.wilayah}
         Potensi: ${gempaInfo.potensi}
-        Gambar: ${gempaInfo.gambar}
         `);
 
         sendGempaReminderToGroups(gempaInfo); 
@@ -51,7 +49,7 @@ async function sendGempaReminderToGroups(gempaInfo) {
     for (const chatId of Object.keys(global.db.data.chats)) {
         const chat = global.db.data.chats[chatId];
         if (chat.notifgempa) {
-            const reminderMessage = `🚨 *PENGINGAT GEMPA BUMI* 🚨\n\n🕒 Waktu: ${gempaInfo.waktu}\n🌍 Wilayah: ${gempaInfo.wilayah}\n💥 Magnitudo: ${gempaInfo.magnitude}\n🌐 Lintang: ${gempaInfo.lintang}\n🌐 Bujur: ${gempaInfo.bujur}\n🔍 Kedalaman: ${gempaInfo.kedalaman}\n🌊 Potensi: ${gempaInfo.potensi}\n📷 Gambar Peta: ${gempaInfo.gambar}\n\nJaga keselamatan kalian!`;
+            const reminderMessage = `🚨 *PENGINGAT GEMPA BUMI* 🚨\n\n🕒 Waktu: ${gempaInfo.waktu}\n🌍 Wilayah: ${gempaInfo.wilayah}\n💥 Magnitudo: ${gempaInfo.magnitude}\n🌐 Lintang: ${gempaInfo.lintang}\n🌐 Bujur: ${gempaInfo.bujur}\n🔍 Kedalaman: ${gempaInfo.kedalaman}\n🌊 Potensi: ${gempaInfo.potensi}\n\nJaga keselamatan kalian!`;
             await sendReminderToGroup(chatId, reminderMessage); 
         }
     }
